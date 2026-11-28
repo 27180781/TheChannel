@@ -59,6 +59,15 @@
         </div>
 
         <div class="field field--directory">
+          <nb-checkbox [(ngModel)]="channel.count_views">
+            הצגת מספר הצפיות בכל הודעה
+          </nb-checkbox>
+          <p class="field__hint">
+            כשמסומן, ליד כל הודעה מופיע כמה פעמים צפו בה. הספירה מתחילה מרגע ההפעלה, ומוצגת לכל מי שקורא את הערוץ.
+          </p>
+        </div>
+
+        <div class="field field--directory">
           <nb-checkbox [(ngModel)]="channel.public_listed" [disabled]="!!directoryBlockedReason">
             הצגה ברשימת הערוצים הציבוריים
           </nb-checkbox>

@@ -38,6 +38,9 @@ type Channel struct {
 	SeoDescription string `json:"seo_description"`
 	// In the public channels directory (public_channels.go).
 	PublicListed bool `json:"public_listed"`
+	// The per-message view counter, which the managers can now switch on
+	// themselves (editChannelInfo). Public anyway: the feed shows the counts.
+	CountViews bool `json:"count_views"`
 	// Paid add-ons in force (channel_addons.go). Public: the header needs
 	// no_credit to leave the platform credit out.
 	Addons ChannelAddonFlags `json:"addons"`
@@ -76,6 +79,7 @@ func getChannelInfo(w http.ResponseWriter, r *http.Request) {
 		channel.SeoTitle = ch.SeoTitle
 		channel.SeoDescription = ch.SeoDescription
 		channel.PublicListed = ch.PublicListed
+		channel.CountViews = ch.Features.CountViews
 		channel.Addons = ChannelAddonFlags{NoCredit: channelNoCredit(ch), NoAds: channelNoAds(ch)}
 		channel.Features = PublicFeatures{
 			Reactions:         ch.Features.Reactions,
@@ -148,6 +152,11 @@ func editChannelInfo(w http.ResponseWriter, r *http.Request) {
 		ContactUs   *string `json:"contactUs"`
 		// The public channels directory opt-in (public_channels.go).
 		PublicListed *bool `json:"publicListed"`
+		// The view counter (features.countViews). It used to be the super
+		// admin's toggle only, and owners asking "how many saw this post?"
+		// had no way to turn it on. It lives in the features blob, so it is
+		// written there field-wise and the rest of the blob is left alone.
+		CountViews *bool `json:"countViews"`
 		channelSeoRequest
 	}
 
@@ -219,6 +228,13 @@ func editChannelInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	args = append(args, seoArgs...)
+	if req.CountViews != nil {
+		on := *req.CountViews
+		if err := dbUpdateChannelFeatures(ctx, slug, func(f *ChannelFeatures) { f.CountViews = on }); err != nil {
+			http.Error(w, "error", http.StatusInternalServerError)
+			return
+		}
+	}
 	if len(args) == 0 {
 		// Nothing to change; do not issue an empty HSet.
 		res := Response{Success: true}
