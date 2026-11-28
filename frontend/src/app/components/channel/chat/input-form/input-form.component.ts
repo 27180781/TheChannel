@@ -1,5 +1,5 @@
 import { uploadErrorMessage } from '../../../../services/upload-error';
-import { AfterViewInit, Component, ElementRef, EventEmitter, OnDestroy, OnInit, Output, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, EventEmitter, HostListener, OnDestroy, OnInit, Output, ViewChild } from '@angular/core';
 
 import { HttpEventType } from "@angular/common/http";
 import { FormsModule } from "@angular/forms";
@@ -71,6 +71,16 @@ export class InputFormComponent implements OnInit, AfterViewInit, OnDestroy {
   protected readonly ink = tagInk;
   schedulingMessage: Date | undefined = undefined;
   isSending: boolean = false;
+
+  // A time picked but not yet sent lives only in this tab. Leaving now loses
+  // the post, so the browser asks first.
+  @HostListener('window:beforeunload', ['$event'])
+  warnUnsavedSchedule(event: BeforeUnloadEvent) {
+    if (this.schedulingMessage && (this.input.trim() || this.attachments.length)) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  }
   showMarkdownPreview: boolean = false;
   hasScrollbar: boolean = false;
   enterSendsMessage: boolean = true;
@@ -643,14 +653,23 @@ export class InputFormComponent implements OnInit, AfterViewInit, OnDestroy {
       this.toastrService.warning('', 'לא ניתן לתזמן הודעה שכבר פורסמה');
       return;
     }
+    // A new message that already has content is scheduled by the picker's
+    // own confirm. Before, confirming only armed the composer, its banner
+    // already read "ההודעה תתפרסם מעצמה", and an owner who closed the
+    // channel then had nothing saved on the server: the post never went out.
+    const commitOnConfirm = this.message?.id == undefined && !this.message
+      && (!!this.input.trim() || this.attachments.length > 0);
     this.dialogService.open(TimePickerComponent, {
       context: {
         date: this.schedulingMessage,
+        commitOnConfirm,
       }
     }).onClose.subscribe((date: Date | undefined) => {
       // ביטול / backdrop-click close with undefined — keep the existing
       // scheduling state instead of silently converting the message to a live one.
-      if (date !== undefined) this.schedulingMessage = date;
+      if (date === undefined) return;
+      this.schedulingMessage = date;
+      if (commitOnConfirm) this.sendMessage();
     });
   }
 }
