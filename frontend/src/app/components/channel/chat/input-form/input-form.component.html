@@ -37,7 +37,7 @@
   @if (schedulingMessage && !message) {
     <div class="composer__mode composer__mode--schedule" role="status">
       <nb-icon icon="clock-outline"></nb-icon>
-      <span class="composer__mode-text">ההודעה תתפרסם מעצמה: {{ schedulingMessage | messageTime }}</span>
+      <span class="composer__mode-text">עוד לא תוזמנה: לחצו על שליחה כדי שההודעה תתפרסם {{ schedulingMessage | messageTime }}</span>
       <button nbButton ghost size="tiny" status="basic" type="button" (click)="openTimePicker()" aria-label="שינוי מועד הפרסום">
         שינוי
       </button>

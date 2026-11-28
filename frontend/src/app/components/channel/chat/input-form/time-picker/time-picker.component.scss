@@ -53,3 +53,28 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+.tp__fields {
+  display: grid;
+  // Side by side when both fit whole (a 12-hour locale's AM/PM included),
+  // one under the other on a narrow phone.
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.5rem;
+}
+
+.tp__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.tp__field-name {
+  font-size: 0.75rem;
+  color: var(--text-hint-color);
+}
+
+.tp__error {
+  color: var(--text-danger-color);
+  font-weight: 600;
+}

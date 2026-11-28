@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  NbButtonModule, NbCardModule, NbDatepickerModule, NbDialogRef, NbIconModule, NbInputModule, NbTooltipModule,
+  NbButtonModule, NbCardModule, NbDialogRef, NbIconModule, NbInputModule, NbTooltipModule,
 } from '@nebular/theme';
 import { MessageTimePipe } from '../../../../../pipes/message-time.pipe';
 
@@ -12,7 +12,6 @@ import { MessageTimePipe } from '../../../../../pipes/message-time.pipe';
     NbButtonModule,
     NbInputModule,
     NbIconModule,
-    NbDatepickerModule,
     NbTooltipModule,
     FormsModule,
     MessageTimePipe,
@@ -27,6 +26,8 @@ export class TimePickerComponent implements OnInit {
   ) { }
 
   date: Date | undefined = undefined;
+  /** Set by the composer when confirming schedules the message at once. */
+  commitOnConfirm = false;
 
   // A scheduled entry opened for editing hands its timestamp over exactly as
   // the wire delivered it (an RFC3339 string). isPreset() below calls
@@ -45,8 +46,39 @@ export class TimePickerComponent implements OnInit {
     { label: 'מחר ב-08:00', at: () => this.nextAt(8, true) },
   ];
 
-  timeChange(event: Date) {
-    this.date = event;
+  // The native fields speak local "YYYY-MM-DD" and "HH:mm". A day picked
+  // before a time gets the next round hour (or the time already chosen), so
+  // the hint below always shows a full moment the user can check.
+  get minDay(): string { return toDay(new Date()); }
+  get dayValue(): string { return this.date ? toDay(this.date) : ''; }
+  get timeValue(): string { return this.date ? toTime(this.date) : ''; }
+
+  /** A moment that has passed would be posted on the next tick, not "later". */
+  get isPast(): boolean { return !!this.date && this.date.getTime() <= Date.now(); }
+
+  setDay(value: string) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+    if (!m) return;
+    const base = this.date ?? this.nextRoundHour();
+    const d = new Date(base);
+    d.setFullYear(+m[1], +m[2] - 1, +m[3]);
+    this.date = d;
+  }
+
+  setTime(value: string) {
+    const m = /^(\d{2}):(\d{2})/.exec(value || '');
+    if (!m) return;
+    const d = new Date(this.date ?? new Date());
+    d.setHours(+m[1], +m[2], 0, 0);
+    // A time alone, earlier than now, means tomorrow at that time.
+    if (!this.date && d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+    this.date = d;
+  }
+
+  private nextRoundHour(): Date {
+    const d = new Date();
+    d.setHours(d.getHours() + 1, 0, 0, 0);
+    return d;
   }
 
   pickPreset(preset: { at: () => Date }) {
@@ -68,6 +100,11 @@ export class TimePickerComponent implements OnInit {
   // Cancel closes with undefined on purpose: the composer keeps whatever
   // schedule it already had, rather than silently turning the message live.
   close(ok: boolean = false) {
+    if (ok && this.isPast) return;
     ok ? this.dialogRef.close(this.date) : this.dialogRef.close();
   }
 }
+
+const pad = (n: number) => String(n).padStart(2, '0');
+function toDay(d: Date): string { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function toTime(d: Date): string { return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
