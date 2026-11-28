@@ -159,3 +159,49 @@ func callEditChannelInfo(t *testing.T, slug, body string, wantStatus int) {
 		}
 	}
 }
+
+// The managers switch the view counter on and off themselves, and doing so
+// leaves every other feature (set by the super admin) exactly as it was.
+func TestEditChannelInfoTogglesCountViewsOnly(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	const slug = "editinfo-countviews"
+	ch := &ChannelData{Slug: slug, Name: "Views", CreatedAt: time.Now()}
+	if err := dbCreateChannel(ctx, ch); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	t.Cleanup(func() {
+		cctx, c := context.WithTimeout(context.Background(), 30*time.Second)
+		defer c()
+		dbDeleteChannel(cctx, slug)
+	})
+	if err := dbUpdateChannelFeatures(ctx, slug, func(f *ChannelFeatures) {
+		f.CountViews, f.ScheduledMessages, f.Reactions = false, true, false
+	}); err != nil {
+		t.Fatalf("seed features: %v", err)
+	}
+
+	callEditChannelInfo(t, slug, `{"countViews":true}`, http.StatusOK)
+	got, err := dbGetChannel(ctx, slug)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if !got.Features.CountViews {
+		t.Errorf("countViews stayed off after the managers turned it on")
+	}
+	if !got.Features.ScheduledMessages || got.Features.Reactions {
+		t.Errorf("other features changed: %+v", got.Features)
+	}
+
+	// A request without the field leaves it alone.
+	callEditChannelInfo(t, slug, `{"name":"Views 2"}`, http.StatusOK)
+	if got, _ = dbGetChannel(ctx, slug); !got.Features.CountViews {
+		t.Errorf("a request without countViews turned it off")
+	}
+
+	callEditChannelInfo(t, slug, `{"countViews":false}`, http.StatusOK)
+	if got, _ = dbGetChannel(ctx, slug); got.Features.CountViews {
+		t.Errorf("countViews stayed on after the managers turned it off")
+	}
+}

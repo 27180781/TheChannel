@@ -80,6 +80,7 @@ export class ChannelInfoFormComponent implements OnInit {
       || (a.logoUrl ?? '') !== (b.logoUrl ?? '')
       || (a.contact_us ?? '') !== (b.contact_us ?? '')
       || !!a.public_listed !== !!b.public_listed
+      || !!a.count_views !== !!b.count_views
       || !!a.seo_hidden !== !!b.seo_hidden
       || (a.seo_title ?? '') !== (b.seo_title ?? '')
       || (a.seo_description ?? '') !== (b.seo_description ?? '');
@@ -133,13 +134,14 @@ export class ChannelInfoFormComponent implements OnInit {
       seoDescription: (this.channel.seo_description || '').trim(),
     };
     const publicListed = !!this.channel.public_listed;
-    this.chatService.editChannelInfo(name, description, logoUrl, contactUs, seo, publicListed).subscribe({
+    const countViews = !!this.channel.count_views;
+    this.chatService.editChannelInfo(name, description, logoUrl, contactUs, seo, publicListed, countViews).subscribe({
       next: () => {
         this.isSending = false;
         this.toastrService.success("", "פרטי הערוץ נשמרו");
         this.saved = {
           ...this.channel, name, description, logoUrl, contact_us: contactUs,
-          public_listed: publicListed,
+          public_listed: publicListed, count_views: countViews,
           seo_hidden: seo.seoHidden, seo_title: seo.seoTitle, seo_description: seo.seoDescription,
         };
         this.channel = { ...this.saved };
