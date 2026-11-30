@@ -1,0 +1,29 @@
+@use '../admin-shared' as *;
+
+:host {
+  display: block;
+}
+
+.participants-page {
+  @include admin-page;
+}
+
+.card-head {
+  @include admin-card-header;
+}
+
+.lead {
+  @include admin-lead;
+}
+
+.participants-loading {
+  min-height: 6rem;
+}
+
+.participants-empty {
+  @include admin-empty;
+}
+
+.pill {
+  @include admin-pill(var(--color-primary-100), var(--color-primary-700));
+}

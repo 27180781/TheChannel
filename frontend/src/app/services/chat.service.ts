@@ -279,6 +279,16 @@ export class ChatService {
     if (seq === this.pinnedSeq) this.pinned = res?.pinned ?? null;
   }
 
+  /**
+   * Tells the server a signed-in reader got posts from the live stream, so
+   * the channel's managers see them on the post's "who viewed" list. Best
+   * effort: a failure costs a name on that list, never anything on screen.
+   */
+  markSeen(ids: number[]): void {
+    if (!ids.length) return;
+    this.http.post(`/api/channel/${this.slug}/messages/seen`, { ids }).subscribe({ error: () => {} });
+  }
+
   reportMessage(messageId: number, reason: string): Promise<ResponseResult> {
     return firstValueFrom(this.http.post<ResponseResult>(`/api/channel/${this.slug}/messages/report`, { messageId, reason }));
   }

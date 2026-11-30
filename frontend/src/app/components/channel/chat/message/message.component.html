@@ -127,6 +127,12 @@
         {{ isPinned ? 'ביטול הנעיצה' : 'נעיצה בראש הערוץ' }}
       </button>
     }
+    @if (message && canSeeViewers) {
+      <button type="button" role="menuitem" class="msg-actions__item" (click)="openViewersDialog(message.id)">
+        <nb-icon icon="eye-outline"></nb-icon>
+        מי צפה
+      </button>
+    }
     @if (message && canWrite && !isSchedulingMessage) {
       <button type="button" role="menuitem" class="msg-actions__item" (click)="quoteMessage(message)">
         <nb-icon icon="corner-up-left-outline"></nb-icon>

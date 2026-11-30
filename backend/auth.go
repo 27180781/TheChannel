@@ -319,5 +319,6 @@ func registeringEmail(slug, email string) {
 		rdb.SAdd(ctx, "registered_emails", email)
 	} else {
 		rdb.SAdd(ctx, "channel:"+slug+":registered_emails", email)
+		recordJoined(ctx, slug, email)
 	}
 }

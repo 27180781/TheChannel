@@ -1497,6 +1497,8 @@ func dbDeleteChannel(ctx context.Context, slug string) error {
 		reactionKeys = append(reactionKeys, fmt.Sprintf("channel:%s:message:%s:reactions", p, id))
 		// The per-message report-dedup set lives under the same message id.
 		reporterKeys = append(reporterKeys, fmt.Sprintf("channel:%s:message:%s:reporters", p, id))
+		// And who saw it (message_viewers.go).
+		reporterKeys = append(reporterKeys, messageViewersKey(p, id))
 	}
 
 	// Step 1c: collect the individual report hashes referenced by the reports index
@@ -1520,6 +1522,7 @@ func dbDeleteChannel(ctx context.Context, slug string) error {
 		fmt.Sprintf("channel:%s:message:next_id", p),
 		fmt.Sprintf("channel:%s:subscriptions", p),
 		fmt.Sprintf("channel:%s:registered_emails", p),
+		joinedKey(p),
 		allowedViewersKey(p),
 		nudgesKey(p),
 		fmt.Sprintf("channel:%s:emojis:list", p),
