@@ -546,6 +546,11 @@ export class ChatComponent implements OnInit, OnDestroy {
             this.newMessagesCount = this.thereNewMessages ? this.newMessagesCount + 1 : 0;
             if (atBottom || mine) this.scrollToBottom(false);
             this.setLastReadMessage(message.message.id!.toString());
+            // A live post skips /messages, where reads are recorded: tell the
+            // server this signed-in reader got it, for the managers' "who viewed".
+            if (this.userInfo && !mine && !this.hasWriteRole() && message.message.id) {
+              this.chatService.markSeen([message.message.id]);
+            }
             if (this.hasWriteRole() && this.scheduledMessages && this.cameFromScheduler(message.message)) {
               this.loadScheduledMessages(true);
             }

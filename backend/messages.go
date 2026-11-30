@@ -159,6 +159,19 @@ func getMessages(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(messages)
 
 	addViewsToMessages(ctx, slug, countViews && !isCrawler(r), messages)
+
+	// Who saw each post, for the channel's managers (message_viewers.go).
+	if !isAdmin {
+		if email := readerEmail(r, slug); email != "" {
+			ids := make([]string, 0, len(messages))
+			for _, m := range messages {
+				if !m.Deleted {
+					ids = append(ids, strconv.FormatInt(int64(m.ID), 10))
+				}
+			}
+			go recordMessageViewers(slug, email, ids)
+		}
+	}
 }
 
 // maxMessageTextLen is the server-side ceiling on a post's markdown, shared by

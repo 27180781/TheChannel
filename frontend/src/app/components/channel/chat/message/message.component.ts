@@ -20,6 +20,7 @@ import { SlugService } from '../../../../services/slug.service';
 import { ConfirmService } from '../../../../services/confirm.service';
 import { ShareService } from '../../../../services/share.service';
 import { ReportComponent } from './report/report.component';
+import { MessageViewersComponent } from './message-viewers/message-viewers.component';
 import { EMBED_PREFIX_REGEX } from '../../../../markdown.config';
 
 // One window scroll listener shared by every card on the page. Each card used
@@ -373,6 +374,17 @@ export class MessageComponent implements OnInit, AfterViewInit, OnDestroy {
       },
       error: () => this.toastrService.danger('', 'שגיאה במחיקת ההודעה'),
     });
+  }
+
+  /** Managers see who saw a published post. */
+  get canSeeViewers(): boolean {
+    return this.canModerate && !this.isSchedulingMessage && !!this.message?.id && !this.message?.is_ads;
+  }
+
+  openViewersDialog(messageId?: number) {
+    this.closeActions();
+    if (!messageId) return;
+    this.dialogService.open(MessageViewersComponent, { closeOnBackdropClick: true, context: { messageId } });
   }
 
   openReportDialog(messageId?: number) {

@@ -223,6 +223,9 @@ func main() {
 
 		r.Group(func(r chi.Router) {
 			r.Use(checkLogin)
+			// A signed-in reader reports posts the live stream delivered
+			// (message_viewers.go).
+			r.Post("/messages/seen", markMessagesSeen)
 			// Gated like the other feature routes: a channel whose push the
 			// operator switched off must not keep collecting tokens.
 			r.Post("/notifications-subscribe", requireFeature(func(f *ChannelFeatures) bool { return f.Notifications }, subscribeNotifications))
@@ -253,6 +256,9 @@ func main() {
 				// Moderator level
 				r.Post("/edit-channel-info", protectedWithChannelRole(RoleModerator, editChannelInfo))
 				r.Get("/statistics", protectedWithChannelRole(RoleModerator, getStatistics))
+				// Who joined, and who saw each post (message_viewers.go).
+				r.Get("/participants", protectedWithChannelRole(RoleModerator, getChannelParticipants))
+				r.Get("/messages/{id}/viewers", protectedWithChannelRole(RoleModerator, getMessageViewers))
 				r.Get("/activity", protectedWithChannelRole(RoleModerator, getChannelActivity))
 				r.Post("/activity/mails", protectedWithChannelRole(RoleOwner, setChannelNudgeMails))
 				r.Post("/set-emojis", protectedWithChannelRole(RoleModerator, setEmojis))

@@ -11,6 +11,20 @@ import { ChannelUser } from '../models/channel-user.model';
 
 export type { ChannelUser };
 
+/** A signed-in reader on a manager's list: who saw a post, or who joined. */
+export interface NamedReader {
+  email: string;
+  name: string;
+  /** Unix seconds; 0 when the time was not kept (joined before it was). */
+  at: number;
+}
+
+export interface MessageViewers {
+  viewers: NamedReader[];
+  /** The post's view counter (every opening, guests included). */
+  views: number;
+}
+
 export interface ChannelViewers {
   /** On: only the emails below (and the channel's staff) can read it. */
   enabled: boolean;
@@ -89,6 +103,16 @@ export class AdminService {
 
   setAuthorName(body: { mode: AuthorNameMode; name?: string }): Promise<AuthorName> {
     return firstValueFrom(this.http.post<AuthorName>(`/api/channel/${this.slug}/admin/author-name`, body));
+  }
+
+  /** Who saw one post (moderator and up). */
+  getMessageViewers(id: number): Promise<MessageViewers> {
+    return firstValueFrom(this.http.get<MessageViewers>(`/api/channel/${this.slug}/admin/messages/${id}/viewers`));
+  }
+
+  /** Who joined the channel (moderator and up). */
+  getParticipants(): Promise<NamedReader[]> {
+    return firstValueFrom(this.http.get<NamedReader[]>(`/api/channel/${this.slug}/admin/participants`));
   }
 
   getStatistics(): Promise<Statistics> {

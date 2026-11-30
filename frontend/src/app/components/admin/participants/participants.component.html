@@ -1,0 +1,39 @@
+<div class="participants-page">
+  @if (loading) {
+    <div class="participants-loading" [nbSpinner]="true" nbSpinnerStatus="primary" nbSpinnerMessage="טוענים…"></div>
+  } @else if (loadFailed) {
+    <nb-card>
+      <nb-card-body class="participants-empty">
+        <nb-icon icon="wifi-off-outline"></nb-icon>
+        <strong>לא הצלחנו לטעון את הרשימה</strong>
+        <button nbButton status="primary" size="small" type="button" (click)="load()">
+          <nb-icon icon="refresh-outline"></nb-icon> ניסיון נוסף
+        </button>
+      </nb-card-body>
+    </nb-card>
+  } @else {
+    <nb-card>
+      <nb-card-header class="card-head">
+        <nb-icon icon="people-outline"></nb-icon>
+        <h2>מי הצטרף לערוץ</h2>
+        <span class="pill">{{ readers.length }}</span>
+      </nb-card-header>
+      <nb-card-body>
+        <p class="lead">
+          כל מי שפתח את הערוץ כשהוא מחובר עם גוגל, מהאחרון שהצטרף. אלה אותם אנשים שנספרים כ"משתתפים"
+          בסטטיסטיקות. אורחים לא מזוהים ולכן לא מופיעים. מי שהצטרף לפני שנוספה הרשימה מופיע בסוף, בלי תאריך.
+        </p>
+        @if (readers.length) {
+          <app-reader-list [readers]="readers" fileName="channel-participants" timeLabel="הצטרף"
+                           timeUnknown="לפני שנשמר תאריך"></app-reader-list>
+        } @else {
+          <div class="participants-empty">
+            <nb-icon icon="people-outline"></nb-icon>
+            <strong>עדיין אף אחד לא הצטרף</strong>
+            <span>קורא מופיע כאן בפעם הראשונה שהוא פותח את הערוץ מחובר לגוגל.</span>
+          </div>
+        }
+      </nb-card-body>
+    </nb-card>
+  }
+</div>

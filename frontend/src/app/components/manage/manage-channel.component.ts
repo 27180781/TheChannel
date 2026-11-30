@@ -25,6 +25,7 @@ import { SettingsComponent } from '../admin/settings/settings.component';
 import { PrivilegDashboardComponent } from '../admin/privileg-dashboard/privileg-dashboard.component';
 import { ViewersComponent } from '../admin/viewers/viewers.component';
 import { StatisticsComponent } from '../admin/statistics/statistics.component';
+import { ParticipantsComponent } from '../admin/participants/participants.component';
 import { EmojisComponent } from '../admin/emojis/emojis.component';
 import { TagsComponent } from '../admin/tags/tags.component';
 import { MagnetAdsComponent } from '../admin/magnet-ads/magnet-ads.component';
@@ -77,6 +78,7 @@ type LoadError = '' | 'notfound' | 'forbidden' | 'network';
     NbAlertModule,
     ChannelInfoFormComponent,
     SettingsComponent,
+    ParticipantsComponent,
     PrivilegDashboardComponent,
     ViewersComponent,
     StatisticsComponent,
@@ -148,6 +150,11 @@ export class ManageChannelComponent implements OnInit, OnDestroy {
       id: 'statistics', title: 'סטטיסטיקות', icon: 'bar-chart-outline', access: 'moderator',
       nav: 'קוראים וחיבורים',
       description: 'כמה קוראים נכנסו לערוץ, כמה מחוברים עכשיו, ושיא החיבורים לאורך זמן.',
+    },
+    {
+      id: 'participants', title: 'מי הצטרף', icon: 'person-done-outline', access: 'moderator',
+      nav: 'רשימת המצטרפים',
+      description: 'מי פתח את הערוץ כשהוא מחובר עם גוגל, ומתי הצטרף. מי צפה בהודעה מסוימת — בתפריט שלוש הנקודות ליד ההודעה, "מי צפה".',
     },
     {
       id: 'emojis', title: 'תגובות אימוג\'י', icon: 'smiling-face-outline', access: 'moderator',
