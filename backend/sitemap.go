@@ -18,16 +18,19 @@ import (
 )
 
 // robotsDisallow are the paths no search engine has any business crawling:
-// the API and OAuth endpoints, and the screens that only make sense to a
-// signed-in operator. The channel management pages sit under /channel/, so
-// they are matched with a wildcard rather than by blocking /channel/ itself,
-// which would hide every public channel.
+// the API and OAuth endpoints. They are not pages, and some GETs under them
+// act (the reminders-off link in a mail), so crawlers stay out.
+//
+// The screens that only make sense to a signed-in operator (/login,
+// /super-admin, /channel/<slug>/manage) are deliberately NOT here: they
+// answer with noindex (appOnlyPathRe in seo.go), and Google can only read
+// that noindex if robots.txt lets it fetch the page. Blocking them made
+// Search Console report them as "Indexed, though blocked by robots.txt":
+// Google listed the bare URL from links it found and could never learn the
+// page asked to stay out.
 var robotsDisallow = []string{
 	"/api/",
 	"/auth/",
-	"/login",
-	"/super-admin",
-	"/channel/*/manage",
 }
 
 // robotsAllow are the reads a public channel page makes while it renders.
