@@ -14,6 +14,10 @@ memory. The workflow needs the repository secrets `CAPROVER_SERVER` (the
 dashboard URL) and `CAPROVER_APP_TOKEN` (the app's Deployment tab → Enable App
 Token). The app's own GitHub webhook must be off, or every push builds twice.
 To redeploy without a push: Actions → deploy → Run workflow.
+A green deploy job only means the tarball was uploaded: with an app token
+CapRover does not return its build logs, so a build that fails on the server
+still shows success here. After every deploy, check the live site serves the
+new version (for example the `Revised` date of a legal page you changed).
 
 The root `Dockerfile` and `captain-definition` still build everything in one
 place, for a host that has the memory, or by hand.
