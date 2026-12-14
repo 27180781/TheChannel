@@ -16,20 +16,22 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// Paid add-ons for channel owners (Magnet's SPEC §66). Two of them, bought
+// Paid add-ons for channel owners (Magnet's SPEC §66). Three of them, bought
 // monthly by the owner in the channel's management screen:
 //
 //	no_credit — the platform credit ("הוקם ע״י…") is not shown in the header;
 //	no_ads    — the platform's ads are not served: neither the super admin's
 //	            frame ad nor the Magnet embed the super admin locked in. The
 //	            channel's own settings apply as if it were not locked.
+//	co_owners — the channel's creator may make up to three more people
+//	            owners (co_owners.go).
 //
 // The money lives in Magnet. Its channels-billing function opens the Nedarim
 // standing order, records every charge, issues the receipt and decides until
 // when each add-on is paid. This side only keeps that date per add-on, in the
 // channel hash, and checks it against the clock:
 //
-//	addonNoCreditUntil, addonNoAdsUntil   RFC 3339, absent when never paid
+//	addonNoCreditUntil, addonNoAdsUntil, addonCoOwnersUntil   RFC 3339, absent when never paid
 //
 // so an add-on whose renewal never came ends by itself, even if Magnet's next
 // push is lost. Magnet pushes the dates through the admin door
@@ -108,6 +110,7 @@ func parseAddonTime(v string) time.Time {
 type addonDates struct {
 	NoCreditUntil *string `json:"noCreditUntil"`
 	NoAdsUntil    *string `json:"noAdsUntil"`
+	CoOwnersUntil *string `json:"coOwnersUntil"`
 }
 
 // storeAddonDates writes Magnet's dates into the channel hash. A null removes
@@ -127,7 +130,7 @@ func storeAddonDates(ctx context.Context, slug string, d addonDates) error {
 	for _, f := range []struct {
 		field string
 		v     *string
-	}{{addonHashNoCredit, d.NoCreditUntil}, {addonHashNoAds, d.NoAdsUntil}} {
+	}{{addonHashNoCredit, d.NoCreditUntil}, {addonHashNoAds, d.NoAdsUntil}, {addonHashCoOwners, d.CoOwnersUntil}} {
 		if f.v == nil || strings.TrimSpace(*f.v) == "" {
 			del = append(del, f.field)
 			continue
@@ -252,10 +255,11 @@ func getChannelAddons(w http.ResponseWriter, r *http.Request) {
 		Entitlement struct {
 			NoCredit *string `json:"no_credit"`
 			NoAds    *string `json:"no_ads"`
+			CoOwners *string `json:"co_owners"`
 		} `json:"entitlement"`
 	}
 	if err := json.Unmarshal(out, &st); err == nil {
-		if err := storeAddonDates(ctx, slug, addonDates{NoCreditUntil: st.Entitlement.NoCredit, NoAdsUntil: st.Entitlement.NoAds}); err != nil {
+		if err := storeAddonDates(ctx, slug, addonDates{NoCreditUntil: st.Entitlement.NoCredit, NoAdsUntil: st.Entitlement.NoAds, CoOwnersUntil: st.Entitlement.CoOwners}); err != nil {
 			log.Printf("channel addons: %s: refreshing the dates failed: %v", slug, err)
 		}
 	}

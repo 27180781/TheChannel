@@ -1,4 +1,5 @@
 import { Component, EventEmitter, OnInit, Output } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { AdminService, ChannelUser } from '../../../services/admin.service';
 import {
   NbButtonModule, NbCardModule, NbInputModule, NbToastrService, NbIconModule, NbSelectModule,
@@ -46,7 +47,15 @@ export class PrivilegDashboardComponent implements OnInit {
     private slugService: SlugService,
     private confirm: ConfirmService,
     private activity: ActivityService,
+    private http: HttpClient,
   ) { }
+
+  /**
+   * The co_owners paid add-on (backend/co_owners.go): with it in force the
+   * channel's creator may make up to `max` more people owners. Null until
+   * loaded, or when the request failed (then nothing extra is offered).
+   */
+  coOwners: { active: boolean; isCreator: boolean; coOwners: string[]; max: number } | null = null;
 
   usersList: ChannelUser[] = [];
   // Removed users are sent with an empty role so the server actually revokes them —
@@ -55,7 +64,7 @@ export class PrivilegDashboardComponent implements OnInit {
   /** Addresses added since the last save, so the list can say "טרם נשמר". */
   pending = new Set<string>();
   newUserEmail = '';
-  newUserRole: 'moderator' | 'writer' = 'writer';
+  newUserRole: 'owner' | 'moderator' | 'writer' = 'writer';
   /** Inline validation under the email field (same wording the toasts used). */
   addError = '';
 
@@ -91,6 +100,37 @@ export class PrivilegDashboardComponent implements OnInit {
     return roles?.[this.slugService.slug] === 'owner';
   }
 
+  /** The creator, with the add-on in force and room for one more. */
+  get canAddOwner(): boolean {
+    const c = this.coOwners;
+    if (!c?.active || !c.isCreator) return false;
+    const listed = new Set(c.coOwners.map(normalizeEmail));
+    const now = this.usersList.filter(u => u.role === 'owner' && (listed.has(normalizeEmail(u.email)) || this.isPending(u.email))).length;
+    return now < c.max;
+  }
+
+  /** The creator may see the upgrade offer: no add-on in force yet. */
+  get offerCoOwners(): boolean {
+    return !!this.coOwners?.isCreator && !this.coOwners.active;
+  }
+
+  /** Role choices in the add form: owner only under the add-on. */
+  get addRoleOptions() {
+    return this.canAddOwner
+      ? [{ value: 'owner', label: 'בעלים', hint: 'כל ההרשאות, כמו בעלי הערוץ (שדרוג "בעלים נוספים")' }, ...this.roleOptions]
+      : this.roleOptions;
+  }
+
+  /** An extra owner (added through the add-on, saved or not) the creator may change or remove. */
+  isEditableOwner(email: string): boolean {
+    const c = this.coOwners;
+    if (!c?.isCreator) return false;
+    const e = normalizeEmail(email);
+    return c.coOwners.map(normalizeEmail).includes(e) || this.isPending(e);
+  }
+
+  readonly ownerRowOptions = [{ value: 'owner', label: 'בעלים' }, { value: 'moderator', label: 'מנהל' }, { value: 'writer', label: 'כותב' }];
+
   get myEmail(): string {
     return normalizeEmail(this.authService.userInfo?.email);
   }
@@ -104,6 +144,11 @@ export class PrivilegDashboardComponent implements OnInit {
   }
 
   load(): void {
+    this.http.get<{ active: boolean; isCreator: boolean; coOwners: string[]; max: number }>(
+      `/api/channel/${this.slugService.slug}/admin/co-owners`).subscribe({
+      next: (c) => this.coOwners = c,
+      error: () => this.coOwners = null,
+    });
     this.loading = true;
     this.loadFailed = false;
     this.adminService.getChannelUsers()

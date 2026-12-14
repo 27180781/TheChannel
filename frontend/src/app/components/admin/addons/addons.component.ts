@@ -12,7 +12,7 @@ import {
 } from './nedarim-frame';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 
-export type AddonId = 'no_credit' | 'no_ads';
+export type AddonId = 'no_credit' | 'no_ads' | 'co_owners';
 
 interface AddonCharge {
   charged_on: string;
@@ -60,9 +60,13 @@ export const ADDONS: { id: AddonId; title: string; icon: string; text: string }[
     id: 'no_ads', title: 'ערוץ ללא פרסומות', icon: 'slash-outline',
     text: 'בערוץ לא יוצגו פרסומות של המערכת: לא הפרסומת שבמסגרת, ולא פרסומות מגנט שהמערכת קובעת.',
   },
+  {
+    id: 'co_owners', title: 'בעלים נוספים', icon: 'people-outline',
+    text: 'מי שפתח את הערוץ יכול להוסיף עד 3 בעלים נוספים במסך "צוות והרשאות".',
+  },
 ];
 
-const ADDON_TITLE: Record<AddonId, string> = { no_credit: 'הסרת הקרדיט', no_ads: 'ערוץ ללא פרסומות' };
+const ADDON_TITLE: Record<AddonId, string> = { no_credit: 'הסרת הקרדיט', no_ads: 'ערוץ ללא פרסומות', co_owners: 'בעלים נוספים' };
 
 /**
  * "שדרוגים": the channel's paid add-ons (backend/channel_addons.go). The
@@ -93,7 +97,7 @@ export class AddonsComponent implements OnInit, OnDestroy {
   loadFailed = false;
   loadError = '';
 
-  selected: Record<AddonId, boolean> = { no_credit: false, no_ads: false };
+  selected: Record<AddonId, boolean> = { no_credit: false, no_ads: false, co_owners: false };
   need = { phone: true, address: false };
   zeout = '';
   phone = '';
@@ -277,7 +281,7 @@ export class AddonsComponent implements OnInit, OnDestroy {
         this.status = st;
         if (st.subscriptions.some((s) => s.id === id && s.status === 'active')) {
           this.step = 'done';
-          this.selected = { no_credit: false, no_ads: false };
+          this.selected = { no_credit: false, no_ads: false, co_owners: false };
           this.acceptedTerms = false;
           return;
         }
