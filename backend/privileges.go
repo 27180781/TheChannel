@@ -366,6 +366,14 @@ func protectedWithChannelRole(minRole ChannelRole, handler http.HandlerFunc) htt
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
+		// An extra owner whose co_owners add-on ran out acts as a moderator
+		// (co_owners.go). A super admin is never on the list.
+		if minRole == RoleOwner && !isSuperAdmin(r) {
+			if s, ok := sessionEmail(r); ok && coOwnerLapsed(channelFromCtx(r), normEmail(s.Email)) {
+				http.Error(w, "Forbidden", http.StatusForbidden)
+				return
+			}
+		}
 		handler(w, r)
 	}
 }

@@ -21,6 +21,15 @@
     </nb-card>
   }
 
+  @if (offerCoOwners) {
+    <nb-card>
+      <nb-card-body class="team-note">
+        <nb-icon icon="star-outline"></nb-icon>
+        <span>צריכים עוד בעלים לערוץ? עם השדרוג "בעלים נוספים" בלשונית "שדרוגים" אפשר להוסיף עד 3 בעלים נוספים.</span>
+      </nb-card-body>
+    </nb-card>
+  }
+
   <nb-card>
     <nb-card-header class="card-head">
       <nb-icon icon="person-add-outline"></nb-icon>
@@ -44,7 +53,7 @@
         <div class="add__field">
           <label class="field__label" for="new-user-role">תפקיד</label>
           <nb-select id="new-user-role" fullWidth [(ngModel)]="newUserRole" name="role" [disabled]="!isOwner">
-            @for (opt of roleOptions; track opt.value) {
+            @for (opt of addRoleOptions; track opt.value) {
               <nb-option [value]="opt.value">{{ opt.label }} — {{ opt.hint }}</nb-option>
             }
           </nb-select>
@@ -99,7 +108,14 @@
                   @if (isPending(item.email)) { <span class="pill pill--pending">טרם נשמר</span> }
                 </span>
               </span>
-              @if (item.role === 'owner') {
+              @if (isEditableOwner(item.email)) {
+                <nb-select class="member__role" size="small" [(ngModel)]="item.role" [disabled]="!isOwner"
+                           [attr.aria-label]="'תפקיד של ' + item.email">
+                  @for (opt of ownerRowOptions; track opt.value) {
+                    <nb-option [value]="opt.value">{{ opt.label }}</nb-option>
+                  }
+                </nb-select>
+              } @else if (item.role === 'owner') {
                 <span class="pill pill--owner" nbTooltip="בעלי הערוץ — לא ניתן לשנות או להסיר מכאן">
                   <nb-icon icon="star-outline"></nb-icon> בעלים
                 </span>
@@ -112,7 +128,7 @@
                 </nb-select>
               }
               <button nbButton ghost status="danger" type="button" class="member__remove"
-                      [disabled]="!isOwner || item.role === 'owner'" (click)="deleteUser(i)"
+                      [disabled]="!isOwner || (item.role === 'owner' && !isEditableOwner(item.email))" (click)="deleteUser(i)"
                       [attr.aria-label]="'הסרת ' + item.email" nbTooltip="הסרה מהצוות">
                 <nb-icon icon="trash-2-outline"></nb-icon>
               </button>

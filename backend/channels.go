@@ -58,6 +58,9 @@ type ChannelData struct {
 	// Zero means never paid; a past moment means it ran out.
 	NoCreditUntil time.Time `json:"noCreditUntil"`
 	NoAdsUntil    time.Time `json:"noAdsUntil"`
+	CoOwnersUntil time.Time `json:"coOwnersUntil"`
+	// CoOwners: who was made owner through the co_owners add-on (co_owners.go).
+	CoOwners []string `json:"coOwners"`
 }
 
 type ctxKey string
@@ -477,7 +480,15 @@ type channelUserChange struct {
 // applyChannelRoleChanges returns the dbUpdateUsersList callback shared by the
 // super-admin and owner user-management handlers. allowOwner is the only
 // difference between them: a channel owner may not promote others to owner.
-func applyChannelRoleChanges(slug string, changes []channelUserChange, allowOwner bool) func([]User) []User {
+//
+// coOwners widens an owner's edit for the co_owners add-on (co_owners.go):
+// granted may be made owner, and touchable are co-owners whose role the
+// creator may change. Nil for the super admin, who may do anything anyway.
+func applyChannelRoleChanges(slug string, changes []channelUserChange, allowOwner bool, coOwners ...map[string]bool) func([]User) []User {
+	granted, touchable := map[string]bool{}, map[string]bool{}
+	if len(coOwners) == 2 {
+		granted, touchable = coOwners[0], coOwners[1]
+	}
 	return func(users []User) []User {
 		users = normalizeUsers(users)
 		userMap := make(map[string]int)
@@ -490,7 +501,7 @@ func applyChannelRoleChanges(slug string, changes []channelUserChange, allowOwne
 			if ru.Email == "" {
 				continue
 			}
-			if !allowOwner && ru.Role == RoleOwner {
+			if !allowOwner && ru.Role == RoleOwner && !granted[ru.Email] {
 				continue // owner cannot promote others to owner
 			}
 			if i, exists := userMap[ru.Email]; exists {
@@ -500,7 +511,7 @@ func applyChannelRoleChanges(slug string, changes []channelUserChange, allowOwne
 				// the tenant — irreversibly, since only a super admin can grant
 				// owner back. Who currently holds owner is what matters here,
 				// not what the change asks for.
-				if !allowOwner && users[i].ChannelRoles[slug] == RoleOwner {
+				if !allowOwner && users[i].ChannelRoles[slug] == RoleOwner && !touchable[ru.Email] && !granted[ru.Email] {
 					continue
 				}
 				if users[i].ChannelRoles == nil {
@@ -558,8 +569,19 @@ func setChannelUsersForSlug(w http.ResponseWriter, r *http.Request, slug string,
 	// Read-modify-write under a WATCH so a concurrent role edit elsewhere is not
 	// silently overwritten by this one. The mutator may run more than once;
 	// the last run is the one that committed, so its output is what is kept.
+	// An owner's edit may add or remove extra owners under the co_owners
+	// add-on; the plan refuses what the add-on does not allow.
+	ch := channelFromCtx(r)
+	var granted, touchable map[string]bool
+	if !allowOwner && ch != nil {
+		var ok bool
+		if granted, touchable, ok = coOwnerPlan(w, r, ch, req.Users); !ok {
+			return
+		}
+	}
+
 	var updated []User
-	mutate := applyChannelRoleChanges(slug, req.Users, allowOwner)
+	mutate := applyChannelRoleChanges(slug, req.Users, allowOwner, granted, touchable)
 	if err := dbUpdateUsersList(ctx, func(users []User) []User {
 		updated = mutate(users)
 		return updated
@@ -571,11 +593,18 @@ func setChannelUsersForSlug(w http.ResponseWriter, r *http.Request, slug string,
 	// was written at creation only, so moving owner through this editor left
 	// the list naming the old one. Owner can only change when allowOwner.
 	if allowOwner {
+		// With extra owners there can be several; the one already named
+		// stays named while they still hold owner.
 		owner := ""
+		current := ""
+		if ch, err := dbGetChannel(ctx, slug); err == nil && ch != nil {
+			current = normEmail(ch.OwnerEmail)
+		}
 		for _, u := range updated {
 			if u.ChannelRoles[slug] == RoleOwner {
-				owner = u.Email
-				break
+				if owner == "" || normEmail(u.Email) == current {
+					owner = u.Email
+				}
 			}
 		}
 		// Written only if the hash still exists: a bare HSET would otherwise
@@ -583,6 +612,11 @@ func setChannelUsersForSlug(w http.ResponseWriter, r *http.Request, slug string,
 		if err := rdb.Eval(ctx, `if redis.call('EXISTS', KEYS[1]) == 1 then return redis.call('HSET', KEYS[1], 'ownerEmail', ARGV[1]) end return 0`,
 			[]string{"channel:" + slug}, owner).Err(); err != nil {
 			log.Printf("setChannelUsers(%s): ownerEmail not updated: %v", slug, err)
+		}
+	}
+	if !allowOwner && ch != nil && (len(granted) > 0 || len(touchable) > 0) {
+		if err := storeCoOwnerList(ctx, slug, nextCoOwnerList(slug, ch, granted, updated)); err != nil {
+			log.Printf("setChannelUsers(%s): co-owner list not updated: %v", slug, err)
 		}
 	}
 	if err := initializePrivilegeUsers(); err != nil {

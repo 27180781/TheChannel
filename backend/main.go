@@ -272,6 +272,7 @@ func main() {
 				r.Post("/settings/set", protectedWithChannelRole(RoleOwner, setSettings))
 				r.Get("/users/get", protectedWithChannelRole(RoleOwner, getChannelUsers))
 				r.Post("/users/set", protectedWithChannelRole(RoleOwner, setChannelUsers))
+				r.Get("/co-owners", protectedWithChannelRole(RoleOwner, getChannelCoOwners))
 				// Channel locked to a list of emails (viewers.go).
 				r.Get("/viewers/get", protectedWithChannelRole(RoleOwner, getChannelViewers))
 				r.Post("/viewers/set", protectedWithChannelRole(RoleOwner, setChannelViewers))

@@ -230,6 +230,17 @@ func getUserInfo(w http.ResponseWriter, r *http.Request) {
 	if u, ok := sessionUser(r); ok {
 		userInfo.GlobalRole = u.GlobalRole
 		userInfo.ChannelRoles = u.ChannelRoles
+		// On a channel route, an extra owner whose co_owners add-on ran out
+		// is shown as what they act as: a moderator (co_owners.go).
+		if slug := channelSlugFromCtx(r); slug != "" && u.ChannelRoles[slug] == RoleOwner &&
+			coOwnerLapsed(channelFromCtx(r), normEmail(userInfo.Email)) {
+			roles := make(map[string]ChannelRole, len(u.ChannelRoles))
+			for k, v := range u.ChannelRoles {
+				roles[k] = v
+			}
+			roles[slug] = RoleModerator
+			userInfo.ChannelRoles = roles
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

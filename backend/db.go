@@ -1298,6 +1298,8 @@ func channelFromRecords(slug string, h map[string]string, featuresJSON string, h
 
 		NoCreditUntil: parseAddonTime(h[addonHashNoCredit]),
 		NoAdsUntil:    parseAddonTime(h[addonHashNoAds]),
+		CoOwnersUntil: parseAddonTime(h[addonHashCoOwners]),
+		CoOwners:      parseCoOwnerList(h[addonHashCoOwnerList]),
 	}
 	if h["slug"] == "" {
 		channel.Slug = slug
