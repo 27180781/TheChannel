@@ -308,6 +308,18 @@ func serveFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		// Images are streamed from this server, never redirected to R2. A
+		// filter such as NetFree checks every image by its address and can
+		// only approve a channel's pictures when they share a prefix of that
+		// channel; behind the redirect each one came from the bare bucket
+		// host under its content hash, with nothing that names the channel,
+		// and was blocked. Served from here they stay under
+		// /api/channel/{slug}/files/. Other files keep the redirect.
+		if meta.Type == "image" {
+			streamR2Image(w, r, meta, key, slug)
+			return
+		}
+
 		// The redirect itself is cacheable (private: a channel may require a
 		// login), so the browser skips this round trip on the next view.
 		if r2PublicURL != "" {
@@ -992,10 +1004,9 @@ func getFavicon(w http.ResponseWriter, r *http.Request) {
 			serveDefaultFavicon(w, r)
 			return
 		}
-		if r2PublicURL != "" {
-			http.Redirect(w, r, r2PublicURL+"/"+key, http.StatusFound)
-			return
-		}
+		// No redirect to a public bucket here either: the tab icon is the
+		// channel's logo, and a filter that blocks the bucket host (see
+		// streamR2Image) would block it too.
 		body, contentType, err := r2Download(ctx, key)
 		if err != nil {
 			log.Printf("getFavicon: %s: R2 download of logo %s (key %s) failed: %v\n", slug, fileId, key, err)
@@ -1026,6 +1037,51 @@ func getFavicon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serveLocalImageOrFavicon(w, r, meta, filePath)
+}
+
+// imageCacheMaxAge is how long a browser keeps an image served by
+// streamR2Image. A file id always names the same bytes, so the only cost of a
+// long lifetime is that a deleted picture stays in a viewer's cache that long.
+const imageCacheMaxAge = 24 * time.Hour
+
+// streamR2Image sends an image from R2 through this server, so the browser
+// (and any filter in front of it) sees it under the channel's own address.
+// The content hash is the ETag: a browser revalidating a cached copy gets a
+// 304 without R2 being read at all.
+func streamR2Image(w http.ResponseWriter, r *http.Request, meta *FileMetadata, key, slug string) {
+	etag := `"` + meta.Hash + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, max-age="+strconv.Itoa(int(imageCacheMaxAge.Seconds())))
+	if inm := r.Header.Get("If-None-Match"); inm != "" && (inm == etag || inm == "W/"+etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
+	// The request's own context, not serveFile's 10-second budget: a large
+	// picture on a slow line can take longer than that to send, and the
+	// download must live as long as the response does.
+	body, contentType, err := r2Download(r.Context(), key)
+	if err != nil {
+		log.Printf("serveFile: R2 download of image %s/%s (key %s) failed: %v\n", slug, meta.ID, key, err)
+		w.Header().Del("ETag")
+		w.Header().Del("Cache-Control")
+		http.Error(w, "File not found", http.StatusNotFound)
+		return
+	}
+	defer body.Close()
+
+	br := bufio.NewReader(body)
+	ct := ""
+	if contentType != nil && strings.HasPrefix(*contentType, "image/") && *contentType != "image/svg+xml" {
+		ct = *contentType
+	} else {
+		head, _ := br.Peek(512)
+		ct = http.DetectContentType(head)
+	}
+	w.Header().Set("Content-Type", ct)
+	if _, err := io.Copy(w, br); err != nil {
+		log.Printf("serveFile: streaming image %s/%s (key %s) stopped: %v\n", slug, meta.ID, key, err)
+	}
 }
 
 // isImageBlob reports whether a blob may be sent inline as an image: typed
