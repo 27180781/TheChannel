@@ -125,6 +125,9 @@ func main() {
 	r.Post("/auth/login", login)
 	r.Post("/auth/logout", logout)
 
+	// Which commit is running; see version.go.
+	r.Get("/api/version", getVersion)
+
 	// Global assets
 	r.Get("/assets/favicon.ico", getFavicon)
 	r.Get("/favicon.ico", getFavicon)

@@ -63,7 +63,10 @@ jobs:
         # Static, so the binary runs on any debian:latest base.
         env:
           CGO_ENABLED: "0"
-        run: go build -o ../release/the-channel .
+        # The commit is stamped into the binary and served at /api/version, so
+        # a deploy can be checked against the live site (a green job only
+        # means the tarball was uploaded, see DEPLOY.md).
+        run: go build -ldflags "-X main.buildVersion=${{ github.sha }}" -o ../release/the-channel .
 
       - name: Assemble the release
         run: |

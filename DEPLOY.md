@@ -17,7 +17,8 @@ To redeploy without a push: Actions → deploy → Run workflow.
 A green deploy job only means the tarball was uploaded: with an app token
 CapRover does not return its build logs, so a build that fails on the server
 still shows success here. After every deploy, check the live site serves the
-new version (for example the `Revised` date of a legal page you changed).
+new version: `curl https://<host>/api/version` returns the commit the running
+binary was built from, and must match the merged commit.
 
 The root `Dockerfile` and `captain-definition` still build everything in one
 place, for a host that has the memory, or by hand.
