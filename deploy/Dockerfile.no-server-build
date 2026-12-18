@@ -1,0 +1,11 @@
+# What CapRover builds when it builds this repository itself (Force Build, or
+# its GitHub webhook), through the root captain-definition.
+#
+# It must not. The root Dockerfile runs the Angular production build, which
+# exhausts the CapRover host's memory: the build stalls for a long time, the
+# server raises usage alerts, and the release that GitHub Actions uploads
+# meanwhile waits behind it and never goes live. Releases are built on GitHub
+# and deployed by .github/workflows/deploy.yml, which ships its own
+# captain-definition. So this build stops at once, with the reason in the log.
+FROM busybox
+RUN echo "Server-side builds are off for thechannel. Deploy by pushing to master (GitHub Actions -> deploy), and disconnect the GitHub repository/webhook in this app's Deployment tab. See DEPLOY.md." && exit 1

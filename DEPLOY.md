@@ -20,8 +20,15 @@ still shows success here. After every deploy, check the live site serves the
 new version: `curl https://<host>/api/version` returns the commit the running
 binary was built from, and must match the merged commit.
 
-The root `Dockerfile` and `captain-definition` still build everything in one
-place, for a host that has the memory, or by hand.
+The root `Dockerfile` still builds everything in one place, by hand
+(`docker build .`) on a machine that has the memory. The root
+`captain-definition` deliberately does **not** point at it: if CapRover builds
+the repository itself (Force Build, or a GitHub repository still connected in
+the app's Deployment tab), the Angular build exhausts the host's memory, the
+server raises usage alerts, and the release from GitHub Actions waits behind
+the stalled build and never goes live. It points at
+`deploy/Dockerfile.no-server-build`, which stops at once and says why.
+Keep the app's GitHub repository disconnected in CapRover.
 Changing an environment variable restarts the container with the **existing**
 image; it does not rebuild. New code requires a Deploy, not a restart.
 
@@ -199,8 +206,8 @@ is refused with 429 and one abusive visitor's failed logins lock out everyone.
 With R2 off, uploads are written to `/app/files/` inside the container.
 
 `docker-compose.yml` maps `./channel_data:/app/files`, which makes that path
-durable — but **CapRover does not use docker-compose**. It builds from
-`captain-definition` and the `Dockerfile`, and mounts no volume there unless you
+durable — but **CapRover does not use docker-compose**. It builds from the
+release's `captain-definition` and `Dockerfile`, and mounts no volume there unless you
 add one explicitly. So on a default CapRover deployment every uploaded file
 lands in the container's writable layer and is destroyed on the next deploy, and
 the upload fails outright if that layer is full or read-only.
