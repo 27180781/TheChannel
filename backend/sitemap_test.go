@@ -53,13 +53,18 @@ func TestRobotsTxt(t *testing.T) {
 		"User-agent: *",
 		"Disallow: /api/",
 		"Disallow: /auth/",
-		"Disallow: /login",
-		"Disallow: /super-admin",
-		"Disallow: /channel/*/manage",
 		"Sitemap: https://channels.example.org/sitemap.xml",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("robots.txt is missing %q:\n%s", want, body)
+		}
+	}
+	// The operator screens answer noindex (TestSpaStatusAndRobotsMeta below);
+	// blocking them in robots.txt would hide that noindex from Google, which
+	// then indexes the bare URL ("Indexed, though blocked by robots.txt").
+	for _, p := range []string{"/login", "/super-admin", "/channel/*/manage"} {
+		if strings.Contains(body, "Disallow: "+p+"\n") {
+			t.Errorf("robots.txt blocks %s, so its noindex can never be read:\n%s", p, body)
 		}
 	}
 	// Blocking /channel/ would hide every public channel from search.
@@ -68,6 +73,47 @@ func TestRobotsTxt(t *testing.T) {
 	}
 	if !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain") {
 		t.Errorf("content type %q", rec.Header().Get("Content-Type"))
+	}
+}
+
+// A public channel whose files need a login answers 401 for every file, so
+// robots.txt must keep crawlers out of its files (a Disallow longer than the
+// wildcard Allow), leave its page and posts open, and not name private
+// channels at all.
+func TestRobotsTxtKeepsCrawlersOffLoginOnlyFiles(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	withSpaFolder(t, "", "")
+
+	locked := "seo-rb-files-login"
+	open := "seo-rb-files-open"
+	priv := "seo-rb-files-private"
+	lf := defaultChannelFeatures()
+	lf.RequireAuthFiles = true
+	seedPreviewChannel(t, ctx, locked, ChannelData{Name: "קבצים בכניסה", Features: lf})
+	seedPreviewChannel(t, ctx, open, ChannelData{Name: "פתוח", Features: defaultChannelFeatures()})
+	pf := defaultChannelFeatures()
+	pf.RequireAuth = true
+	pf.RequireAuthFiles = true
+	seedPreviewChannel(t, ctx, priv, ChannelData{Name: "פרטי", Features: pf})
+
+	resetSitemapCache()
+	t.Cleanup(resetSitemapCache)
+
+	body := seoGet(t, "/robots.txt").Body.String()
+	if !strings.Contains(body, "Disallow: /api/channel/"+locked+"/files/\n") {
+		t.Errorf("robots.txt lets crawlers into the login-only files of %s:\n%s", locked, body)
+	}
+	for _, slug := range []string{open, priv} {
+		if strings.Contains(body, slug) {
+			t.Errorf("robots.txt names %s:\n%s", slug, body)
+		}
+	}
+	if strings.Contains(body, "Disallow: /channel/"+locked) {
+		t.Errorf("robots.txt hides the page of %s:\n%s", locked, body)
+	}
+	if !strings.Contains(body, "Allow: /api/channel/*/files/") {
+		t.Errorf("robots.txt dropped the files Allow for open channels:\n%s", body)
 	}
 }
 
