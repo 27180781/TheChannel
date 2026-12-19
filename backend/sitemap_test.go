@@ -53,13 +53,18 @@ func TestRobotsTxt(t *testing.T) {
 		"User-agent: *",
 		"Disallow: /api/",
 		"Disallow: /auth/",
-		"Disallow: /login",
-		"Disallow: /super-admin",
-		"Disallow: /channel/*/manage",
 		"Sitemap: https://channels.example.org/sitemap.xml",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("robots.txt is missing %q:\n%s", want, body)
+		}
+	}
+	// The operator screens answer noindex (TestSpaStatusAndRobotsMeta below);
+	// blocking them in robots.txt would hide that noindex from Google, which
+	// then indexes the bare URL ("Indexed, though blocked by robots.txt").
+	for _, p := range []string{"/login", "/super-admin", "/channel/*/manage"} {
+		if strings.Contains(body, "Disallow: "+p+"\n") {
+			t.Errorf("robots.txt blocks %s, so its noindex can never be read:\n%s", p, body)
 		}
 	}
 	// Blocking /channel/ would hide every public channel from search.
