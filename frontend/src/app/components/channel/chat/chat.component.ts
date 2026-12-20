@@ -122,6 +122,35 @@ export class ChatComponent implements OnInit, OnDestroy {
     return this.chatService.tagFilter;
   }
 
+  /** The channel hides the "all" chip: the feed always shows one tag. */
+  get hideAllTag(): boolean {
+    return this.chatService.tagDisplay.hideAll && this.tags.length > 0;
+  }
+
+  isTagUnread(t: ChannelTag): boolean {
+    return t.id !== this.activeTag && this.chatService.isTagUnread(t);
+  }
+
+  /** A chip was tapped. With "all" hidden, tapping the active tag keeps it. */
+  onTagChip(id: string) {
+    if (this.activeTag === id) {
+      if (!this.hideAllTag) this.setTagFilter('');
+      return;
+    }
+    this.setTagFilter(id);
+  }
+
+  /** The tag a channel without "all" opens on: one with unread posts, else the first. */
+  private defaultTag(): string {
+    return (this.tags.find(t => this.chatService.isTagUnread(t)) ?? this.tags[0])?.id ?? '';
+  }
+
+  /** Opened at one post: the feed stays unfiltered so the post can show. */
+  private get openedAtPost(): boolean {
+    const postId = Number(this.router.snapshot.paramMap.get('postId'));
+    return Number.isInteger(postId) && postId > 0;
+  }
+
   get activeTagInfo(): ChannelTag | undefined {
     return this.chatService.tagById(this.chatService.tagFilter);
   }
@@ -190,6 +219,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     this.newMessagesCount = 0;
     await this.loadMessages({ resetList: true });
     this.scrollToBottom(false);
+    if (id) this.chatService.markTagRead(id);
   }
 
   /** A filtered feed only takes posts of its tag. */
@@ -202,7 +232,8 @@ export class ChatComponent implements OnInit, OnDestroy {
     this.chatService.getTags(true)
       .then(tags => {
         const f = this.chatService.tagFilter;
-        if (f && !tags.some(t => t.id === f)) this.setTagFilter('');
+        if (f && !tags.some(t => t.id === f)) this.setTagFilter(this.hideAllTag ? this.defaultTag() : '');
+        else if (!f && this.hideAllTag && this.isVisible) this.setTagFilter(this.defaultTag());
       })
       .catch(() => null);
   }
@@ -289,6 +320,9 @@ export class ChatComponent implements OnInit, OnDestroy {
       const distanceFromBottom = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
       const show = distanceFromBottom > 100;
       const reached = distanceFromBottom < 10 && (this.thereNewMessages || this.newMessagesCount > 0);
+      if (distanceFromBottom < 10 && this.tags.some(t => this.isTagUnread(t))) {
+        this.zone.run(() => this.markTagsSeenAtBottom());
+      }
       if (show === this.showScrollToBottom && !reached) return;
       this.zone.run(() => {
         this.showScrollToBottom = show;
@@ -382,7 +416,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     });
 
     this.chatService.getEmojisList(true).catch(() => null);
-    this.chatService.getTags(true).catch(() => null);
+    const tagsReady = this.chatService.getTags(true).then(() => true).catch(() => false);
     this.reloadPinned();
     // A tag tapped on a card; the bar above shows the filter and clears it.
     this.tagFilterSub = this.chatService.tagFilterRequests.subscribe(id => this.zone.run(() => this.setTagFilter(id)));
@@ -405,7 +439,23 @@ export class ChatComponent implements OnInit, OnDestroy {
       this.userInfo = undefined;
     });
 
-    this.loadMessages().then(() => this.revealAfterInitialLoad());
+    // A channel without "all" opens on a tag, so the first page waits for
+    // the tags (briefly: a slow answer falls back to the full feed, and the
+    // bar switches to a tag once they arrive).
+    let decided = false;
+    const firstLoad = Promise.race([tagsReady, new Promise(r => setTimeout(r, 1500))]).then(() => {
+      decided = true;
+      if (this.hideAllTag && !this.openedAtPost && !this.chatService.tagFilter) {
+        this.chatService.tagFilter = this.defaultTag();
+      }
+      return this.loadMessages();
+    }).then(() => this.revealAfterInitialLoad());
+    tagsReady.then(ok => {
+      if (!ok || decided) return;
+      firstLoad.then(() => {
+        if (this.hideAllTag && !this.openedAtPost && !this.chatService.tagFilter) this.setTagFilter(this.defaultTag());
+      });
+    });
   }
 
   /**
@@ -428,6 +478,15 @@ export class ChatComponent implements OnInit, OnDestroy {
     if (Number.isInteger(postId) && postId > 0) {
       this.isVisible = true;
       setTimeout(() => this.scrollToId({ messageId: postId, mark: true }), 0);
+      return;
+    }
+
+    // Opened on a tag (the channel hides "all"): the last-read position is
+    // the full feed's, so start at the tag's newest posts.
+    if (this.chatService.tagFilter) {
+      await this.scrollToBottom(false);
+      this.isVisible = true;
+      this.chatService.markTagRead(this.chatService.tagFilter);
       return;
     }
 
@@ -526,6 +585,10 @@ export class ChatComponent implements OnInit, OnDestroy {
           this.zone.run(() => this.reloadPinned());
           break;
         case 'new-message':
+          // The bar's unread mark follows every tagged post, shown or not.
+          if (message.message?.tag && this.chatService.tagDisplay.highlightUnread) {
+            this.zone.run(() => this.chatService.noteTaggedPost(message.message.tag, message.message.id));
+          }
           if (this.hasNewMessages) break;
           if (!this.matchesFilter(message.message)) break;
           if (this.messages.some(m => m.id === message.message.id)) break; // dedup after reconnect
@@ -546,6 +609,7 @@ export class ChatComponent implements OnInit, OnDestroy {
             this.newMessagesCount = this.thereNewMessages ? this.newMessagesCount + 1 : 0;
             if (atBottom || mine) this.scrollToBottom(false);
             this.setLastReadMessage(message.message.id!.toString());
+            if (atBottom || mine) this.markTagsSeenAtBottom();
             // A live post skips /messages, where reads are recorded: tell the
             // server this signed-in reader got it, for the managers' "who viewed".
             if (this.userInfo && !mine && !this.hasWriteRole() && message.message.id) {
@@ -789,6 +853,18 @@ export class ChatComponent implements OnInit, OnDestroy {
       if (error instanceof HttpErrorResponse && error.status === 404) this.onChannelGone();
       // Otherwise best-effort; will retry on the next reconnect
     }
+  }
+
+  /**
+   * The reader is at the newest loaded post: the tags' unread marks clear up
+   * to it. On a filtered feed only the active tag; on the full feed, every
+   * tag whose newest post is there.
+   */
+  private markTagsSeenAtBottom() {
+    if (this.hasNewMessages || !this.isVisible) return;
+    const f = this.chatService.tagFilter;
+    if (f) this.chatService.markTagRead(f);
+    else this.chatService.markTagsReadUpTo(this.messages[0]?.id ?? 0);
   }
 
   private isAtBottom(): boolean {

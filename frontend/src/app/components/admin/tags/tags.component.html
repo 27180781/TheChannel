@@ -30,9 +30,11 @@
           <div class="tags-tab__preview" aria-label="כך הקוראים יראו את פס הסינון">
             <span class="tags-tab__preview-label">תצוגה מקדימה</span>
             <div class="preview-bar">
-              <span class="chip chip--all">הכול</span>
-              @for (t of tags; track $index) {
-                <span class="chip" [style.--tag]="t.color" [style.--tag-ink]="ink(t.color)">
+              @if (!display.hideAll) { <span class="chip chip--all">הכול</span> }
+              @for (t of tags; track $index; let first = $first; let i = $index) {
+                <span class="chip" [style.--tag]="t.color" [style.--tag-ink]="ink(t.color)"
+                      [class.chip--solid]="display.hideAll && first"
+                      [class.chip--unread]="display.highlightUnread && i === (tags.length > 1 ? 1 : 0) && !(display.hideAll && first)">
                   <span class="chip__dot"></span>{{ t.name || '…' }}
                 </span>
               }
@@ -97,6 +99,35 @@
   </nb-card>
 
   @if (!loading && tags) {
+    <nb-card>
+      <nb-card-header class="tags-tab__head">
+        <nb-icon icon="options-2-outline"></nb-icon>
+        <h2>תצוגת פס התגיות</h2>
+      </nb-card-header>
+      <nb-card-body class="display-opts">
+        <div class="display-opt">
+          <div class="display-opt__text">
+            <strong>להסתיר את "הכול"</strong>
+            <span>
+              הקוראים לא יראו כפתור "הכול", והערוץ ייפתח ישר על אחת התגיות (זו שיש בה הודעה חדשה, או הראשונה ברשימה).
+              הודעות בלי תגית לא יופיעו בפס, לכן כדאי לתייג כל הודעה.
+            </span>
+          </div>
+          <nb-toggle [(ngModel)]="display.hideAll" status="primary" aria-label="להסתיר את הכול"></nb-toggle>
+        </div>
+        <div class="display-opt">
+          <div class="display-opt__text">
+            <strong>להדגיש תגית עם הודעה שלא נקראה</strong>
+            <span>
+              תגית שהגיעה אליה הודעה חדשה מאז שהקורא פתח אותה לאחרונה תופיע מודגשת, עם נקודה קטנה.
+              ההדגשה נעלמת כשהקורא פותח את התגית. המעקב נשמר בדפדפן של כל קורא.
+            </span>
+          </div>
+          <nb-toggle [(ngModel)]="display.highlightUnread" status="primary" aria-label="להדגיש תגית עם הודעה שלא נקראה"></nb-toggle>
+        </div>
+      </nb-card-body>
+    </nb-card>
+
     <nb-card>
       <nb-card-header class="tags-tab__head">
         <nb-icon icon="plus-circle-outline"></nb-icon>

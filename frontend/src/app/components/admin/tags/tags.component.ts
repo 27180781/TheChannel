@@ -1,9 +1,9 @@
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  NbButtonModule, NbCardModule, NbIconModule, NbInputModule, NbSpinnerModule, NbToastrService, NbTooltipModule,
+  NbButtonModule, NbCardModule, NbIconModule, NbInputModule, NbSpinnerModule, NbToastrService, NbToggleModule, NbTooltipModule,
 } from '@nebular/theme';
-import { ChannelTag, ChatService } from '../../../services/chat.service';
+import { ChannelTag, ChatService, TagDisplay } from '../../../services/chat.service';
 import { AdminService } from '../../../services/admin.service';
 import { ConfirmService } from '../../../services/confirm.service';
 import { TAG_PALETTE, tagInk } from '../../../utils/tag-colors';
@@ -26,6 +26,7 @@ const MAX_NAME = 24;
     NbIconModule,
     NbInputModule,
     NbSpinnerModule,
+    NbToggleModule,
     NbTooltipModule,
   ],
   templateUrl: './tags.component.html',
@@ -38,6 +39,8 @@ export class TagsComponent implements OnInit {
   readonly ink = tagInk;
 
   tags: ChannelTag[] | undefined = [];
+  /** The bar's options, saved with the list. */
+  display: TagDisplay = { hideAll: false, highlightUnread: false };
   loading = true;
   saving = false;
   private snapshot = '';
@@ -57,7 +60,7 @@ export class TagsComponent implements OnInit {
   ) { }
 
   get dirty(): boolean {
-    return !!this.tags && JSON.stringify(this.tags) !== this.snapshot;
+    return !!this.tags && this.state() !== this.snapshot;
   }
 
   get canAdd(): boolean {
@@ -81,10 +84,15 @@ export class TagsComponent implements OnInit {
       .finally(() => this.loading = false);
   }
 
-  private reset(tags: ChannelTag[]) {
+  private state(): string {
+    return JSON.stringify({ tags: this.tags?.map(({ id, name, color }) => ({ id, name, color })), display: this.display });
+  }
+
+  private reset(tags: ChannelTag[], display: TagDisplay = this.chatService.tagDisplay) {
     this.tags = tags.map(t => ({ ...t }));
     this.loaded = tags.map(t => ({ ...t }));
-    this.snapshot = JSON.stringify(this.tags);
+    this.display = { hideAll: !!display.hideAll, highlightUnread: !!display.highlightUnread };
+    this.snapshot = this.state();
     // The next suggested colour is one the channel does not use yet.
     const used = new Set(this.tags.map(t => t.color.toLowerCase()));
     this.newColor = (TAG_PALETTE.find(p => !used.has(p.color)) ?? TAG_PALETTE[0]).color;
@@ -153,10 +161,10 @@ export class TagsComponent implements OnInit {
 
     this.saving = true;
     try {
-      const res = await this.adminService.setTags(this.tags.map(t => ({ ...t, name: t.name.trim() })));
+      const res = await this.adminService.setTags(this.tags.map(t => ({ ...t, name: t.name.trim() })), this.display);
       this.toastrService.success('', 'התגיות נשמרו');
       // The server issues ids for new tags; keep its list as the new baseline.
-      this.reset(res?.tags ?? this.tags);
+      this.reset(res?.tags ?? this.tags, res?.display ?? this.display);
       this.chatService.getTags(true).catch(() => null);
     } catch (err: any) {
       const msg = err?.error?.error;

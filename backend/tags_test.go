@@ -171,3 +171,55 @@ func TestResolveTagByIdOrName(t *testing.T) {
 		}
 	}
 }
+
+// The bar's unread marks come from each tag's newest post that is not deleted.
+func TestTagLastIDsSkipsDeleted(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	const slug = "tags-last"
+	tags := []Tag{{ID: "cccccccccccc", Name: "א", Color: "#ff0000"}, {ID: "dddddddddddd", Name: "ב", Color: "#00ff00"}}
+	cleanupTagChannel(t, slug, tags)
+	if err := dbSetTags(ctx, slug, tags, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cctx, c := context.WithTimeout(context.Background(), 30*time.Second)
+		defer c()
+		for i := 1; i <= 3; i++ {
+			rdb.Del(cctx, "channel:"+slug+":messages:"+strconv.Itoa(i))
+		}
+		rdb.Del(cctx, "channel:"+slug+":m_times", channelTagDisplayKey(slug))
+	})
+
+	base := time.Now().Add(-time.Hour)
+	for i := 1; i <= 3; i++ {
+		m := Message{ID: i, Type: "md", Text: "m", Timestamp: base.Add(time.Duration(i) * time.Minute), Tag: "cccccccccccc"}
+		if i == 3 {
+			m.Deleted = true
+		}
+		if err := setMessage(ctx, slug, &m, false); err != nil {
+			t.Fatalf("post %d: %v", i, err)
+		}
+	}
+	last, err := dbTagLastIDs(ctx, slug, tags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last["cccccccccccc"] != 2 {
+		t.Errorf("last of א = %d, want 2 (3 is deleted)", last["cccccccccccc"])
+	}
+	if _, ok := last["dddddddddddd"]; ok {
+		t.Errorf("a tag with no posts got a last id")
+	}
+
+	if d, _ := dbGetTagDisplay(ctx, slug); d.HideAll || d.HighlightUnread {
+		t.Errorf("default display = %+v, want both off", d)
+	}
+	if err := dbSetTagDisplay(ctx, slug, TagDisplay{HideAll: true, HighlightUnread: true}); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := dbGetTagDisplay(ctx, slug); !d.HideAll || !d.HighlightUnread {
+		t.Errorf("stored display = %+v, want both on", d)
+	}
+}

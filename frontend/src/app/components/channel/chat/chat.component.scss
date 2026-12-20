@@ -243,6 +243,25 @@
   }
 }
 
+// A tag with a post this reader has not opened (when the channel asks for it).
+.tag-filter.is-unread:not(.is-on) {
+  font-weight: 800;
+  background: color-mix(in srgb, var(--tag, #888) 26%, var(--background-basic-color-1));
+  position: relative;
+  box-shadow: inset 0 0 0 1.5px var(--tag, #888);
+}
+
+.tag-filter__new {
+  position: absolute;
+  top: -0.1rem;
+  inset-inline-end: -0.1rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--color-danger-500);
+  box-shadow: 0 0 0 2px var(--background-basic-color-1);
+}
+
 .tag-filter__x {
   font-size: 0.95rem;
   margin-inline-start: -0.1rem;

@@ -40,6 +40,55 @@
   @include tag-chip-solid;
 }
 
+.chip--solid {
+  @include tag-chip-solid;
+}
+
+.chip--unread {
+  font-weight: 700;
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: -0.15rem;
+    inset-inline-end: -0.15rem;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--color-danger-500);
+    box-shadow: 0 0 0 2px var(--background-basic-color-2);
+  }
+}
+
+/* ---------- the bar's display options ---------- */
+
+.display-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.display-opt {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+.display-opt__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+
+  span {
+    color: var(--text-hint-color);
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+}
+
 .chip--lg {
   font-size: 0.95rem;
   padding: 0.35rem 0.9rem;
