@@ -42,6 +42,29 @@ export interface ChannelTag {
   name: string;
   /** #rrggbb */
   color: string;
+  /**
+   * The tag's newest post that is not deleted; sent only while the channel
+   * highlights unread tags. Not part of what the managers save.
+   */
+  lastId?: number;
+}
+
+/** How the feed's tag bar behaves (set on the tags page). */
+export interface TagDisplay {
+  /** No "all" chip: the feed always shows one tag. */
+  hideAll: boolean;
+  /** A tag with a post this reader has not opened yet is marked in the bar. */
+  highlightUnread: boolean;
+}
+
+/**
+ * What this browser has read per tag, in localStorage. `b` is the newest post
+ * when the reader first saw the channel's tags (older ones never count as
+ * unread); `t` is the newest post read per tag.
+ */
+interface TagSeen {
+  b: number;
+  t: Record<string, number>;
 }
 
 export interface ChatFile {
@@ -92,6 +115,10 @@ export class ChatService {
   readonly tags: ChannelTag[] = [];
   private tagsRequest?: Promise<ChannelTag[]>;
   private tagsSlug = '';
+
+  /** The tag bar's options for this channel. */
+  tagDisplay: TagDisplay = { hideAll: false, highlightUnread: false };
+  private tagSeen: TagSeen | null = null;
 
   /** The feed's active tag filter (a tag id), or '' for every post. */
   tagFilter = '';
@@ -207,6 +234,8 @@ export class ChatService {
     this.pinned = null;
     this.pinnedSeq++;
     this.tags.splice(0);
+    this.tagDisplay = { hideAll: false, highlightUnread: false };
+    this.tagSeen = null;
     this.tagsSlug = '';
     this.tagsRequest = undefined;
     this.emojis = null;
@@ -243,11 +272,17 @@ export class ChatService {
   getTags(reload: boolean = false): Promise<ChannelTag[]> {
     if (!reload && this.tagsSlug === this.slug) return Promise.resolve(this.tags);
     const requestedSlug = this.slug;
-    this.tagsRequest ??= firstValueFrom(this.http.get<ChannelTag[]>(`/api/channel/${requestedSlug}/tags/list`))
-      .then(list => {
+    this.tagsRequest ??= firstValueFrom(this.http.get<{ tags: ChannelTag[]; display?: TagDisplay }>(
+      `/api/channel/${requestedSlug}/tags/list`, { params: { full: '1' } }))
+      .then(res => {
         if (requestedSlug !== this.slug) return this.tags;
-        this.tags.splice(0, this.tags.length, ...(list || []));
+        this.tags.splice(0, this.tags.length, ...(res?.tags || []));
+        this.tagDisplay = {
+          hideAll: !!res?.display?.hideAll,
+          highlightUnread: !!res?.display?.highlightUnread,
+        };
         this.tagsSlug = requestedSlug;
+        if (this.tagDisplay.highlightUnread) this.loadTagSeen();
         return this.tags;
       })
       .finally(() => { this.tagsRequest = undefined; });
@@ -256,6 +291,69 @@ export class ChatService {
 
   tagById(id: string | undefined): ChannelTag | undefined {
     return id ? this.tags.find(t => t.id === id) : undefined;
+  }
+
+  private get tagSeenKey(): string {
+    return `tagSeen:${this.slug}`;
+  }
+
+  /** Reads what this browser has seen; a first visit marks everything read. */
+  private loadTagSeen() {
+    let seen: TagSeen | null = null;
+    try {
+      const raw = JSON.parse(localStorage.getItem(this.tagSeenKey) || 'null');
+      if (raw && typeof raw.b === 'number' && raw.t && typeof raw.t === 'object') seen = raw;
+    } catch { /* a hand-edited value: start over */ }
+    if (!seen) {
+      seen = { b: Math.max(0, ...this.tags.map(t => t.lastId || 0)), t: {} };
+      this.tagSeen = seen;
+      this.saveTagSeen();
+      return;
+    }
+    // Forget tags the channel no longer has.
+    for (const id of Object.keys(seen.t)) {
+      if (!this.tags.some(t => t.id === id)) delete seen.t[id];
+    }
+    this.tagSeen = seen;
+  }
+
+  private saveTagSeen() {
+    if (!this.tagSeen) return;
+    try { localStorage.setItem(this.tagSeenKey, JSON.stringify(this.tagSeen)); } catch { /* storage full or blocked */ }
+  }
+
+  /** Whether the bar marks this tag: it has a post this reader has not opened. */
+  isTagUnread(tag: ChannelTag): boolean {
+    if (!this.tagDisplay.highlightUnread || !this.tagSeen || !tag.lastId) return false;
+    return tag.lastId > (this.tagSeen.t[tag.id] ?? this.tagSeen.b);
+  }
+
+  /** A live post: its tag's newest post moves up, which can mark the tag. */
+  noteTaggedPost(tagId: string | undefined, id: number | undefined) {
+    const tag = this.tagById(tagId);
+    if (tag && id && id > (tag.lastId || 0)) tag.lastId = id;
+  }
+
+  /** The reader is looking at this tag's posts: all of them count as read. */
+  markTagRead(tagId: string) {
+    const tag = this.tagById(tagId);
+    if (!this.tagSeen || !tag?.lastId) return;
+    if ((this.tagSeen.t[tag.id] ?? this.tagSeen.b) >= tag.lastId) return;
+    this.tagSeen.t[tag.id] = tag.lastId;
+    this.saveTagSeen();
+  }
+
+  /** The reader reached the newest post of the full feed: every tag is read up to it. */
+  markTagsReadUpTo(newestId: number) {
+    if (!this.tagSeen || !newestId) return;
+    let changed = false;
+    for (const tag of this.tags) {
+      if (!tag.lastId || tag.lastId > newestId) continue;
+      if ((this.tagSeen.t[tag.id] ?? this.tagSeen.b) >= tag.lastId) continue;
+      this.tagSeen.t[tag.id] = tag.lastId;
+      changed = true;
+    }
+    if (changed) this.saveTagSeen();
   }
 
   /**

@@ -19,18 +19,23 @@
         <nb-icon icon="funnel-outline"></nb-icon>
       </span>
       <div class="tag-bar__scroll" role="toolbar" aria-label="תגיות">
-        <button type="button" class="tag-filter tag-filter--all" [class.is-on]="!activeTag"
-                [attr.aria-pressed]="!activeTag" (click)="setTagFilter('')">
-          הכול
-        </button>
+        @if (!hideAllTag) {
+          <button type="button" class="tag-filter tag-filter--all" [class.is-on]="!activeTag"
+                  [attr.aria-pressed]="!activeTag" (click)="setTagFilter('')">
+            הכול
+          </button>
+        }
         @for (t of tags; track t.id) {
-          <button type="button" class="tag-filter" [class.is-on]="activeTag === t.id"
+          @let unread = isTagUnread(t);
+          <button type="button" class="tag-filter" [class.is-on]="activeTag === t.id" [class.is-unread]="unread"
                   [style.--tag]="t.color" [style.--tag-ink]="ink(t.color)"
                   [attr.aria-pressed]="activeTag === t.id"
-                  (click)="setTagFilter(activeTag === t.id ? '' : t.id)">
+                  [attr.aria-label]="unread ? t.name + ', יש הודעות חדשות' : null"
+                  (click)="onTagChip(t.id)">
             <span class="tag-filter__dot" aria-hidden="true"></span>
             {{ t.name }}
-            @if (activeTag === t.id) { <nb-icon icon="close-outline" class="tag-filter__x" aria-hidden="true"></nb-icon> }
+            @if (activeTag === t.id && !hideAllTag) { <nb-icon icon="close-outline" class="tag-filter__x" aria-hidden="true"></nb-icon> }
+            @if (unread) { <span class="tag-filter__new" aria-hidden="true"></span> }
           </button>
         }
       </div>

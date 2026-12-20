@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -217,17 +218,132 @@ func tagIndexKeysFor(ctx context.Context, slug string) []string {
 	return keys
 }
 
+// TagDisplay is how the feed's tag bar behaves, set by the channel's managers
+// next to the tags themselves.
+type TagDisplay struct {
+	// The bar has no "all" chip: the feed always shows one tag.
+	HideAll bool `json:"hideAll"`
+	// A tag with a post the reader has not opened yet is marked in the bar.
+	HighlightUnread bool `json:"highlightUnread"`
+}
+
+func channelTagDisplayKey(slug string) string { return fmt.Sprintf("channel:%s:tags:display", slug) }
+
+func dbGetTagDisplay(ctx context.Context, slug string) (TagDisplay, error) {
+	var d TagDisplay
+	raw, err := rdb.Get(ctx, channelTagDisplayKey(slug)).Result()
+	if err == redis.Nil {
+		return d, nil
+	}
+	if err != nil {
+		return d, fmt.Errorf("failed to get tag display: %w", err)
+	}
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		return TagDisplay{}, nil
+	}
+	return d, nil
+}
+
+func dbSetTagDisplay(ctx context.Context, slug string, d TagDisplay) error {
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	return rdb.Set(ctx, channelTagDisplayKey(slug), raw, 0).Err()
+}
+
+// tagLastScan is how many of a tag's newest posts are checked for one that is
+// not deleted; a longer run of deleted posts just reads as "nothing new".
+const tagLastScan = 10
+
+// dbTagLastIDs returns, per tag, the id of its newest post that is not
+// deleted (absent when it has none). Two pipelined round trips whatever the
+// number of tags.
+func dbTagLastIDs(ctx context.Context, slug string, tags []Tag) (map[string]int, error) {
+	out := make(map[string]int, len(tags))
+	if len(tags) == 0 {
+		return out, nil
+	}
+	pipe := rdb.Pipeline()
+	ranges := make([]*redis.StringSliceCmd, len(tags))
+	for i, t := range tags {
+		ranges[i] = pipe.ZRevRange(ctx, channelTagIndexKey(slug, t.ID), 0, tagLastScan-1)
+	}
+	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
+		return nil, err
+	}
+	pipe = rdb.Pipeline()
+	deleted := make([][]*redis.StringCmd, len(tags))
+	keys := make([][]string, len(tags))
+	for i := range tags {
+		keys[i] = ranges[i].Val()
+		deleted[i] = make([]*redis.StringCmd, len(keys[i]))
+		for j, k := range keys[i] {
+			deleted[i][j] = pipe.HGet(ctx, k, "deleted")
+		}
+	}
+	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
+		return nil, err
+	}
+	for i, t := range tags {
+		for j, k := range keys[i] {
+			v, err := deleted[i][j].Result()
+			if err == redis.Nil {
+				continue // the hash is gone: not a post anyone can open
+			}
+			if v == "1" || v == "true" {
+				continue
+			}
+			id, err := strconv.Atoi(k[strings.LastIndexByte(k, ':')+1:])
+			if err != nil {
+				continue
+			}
+			out[t.ID] = id
+			break
+		}
+	}
+	return out, nil
+}
+
+// TagWithLast is a tag as the feed's bar gets it: with its newest post.
+type TagWithLast struct {
+	Tag
+	LastID int `json:"lastId,omitempty"`
+}
+
 func getTagsList(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	tags, err := dbGetTags(ctx, channelSlugFromCtx(r))
+	slug := channelSlugFromCtx(r)
+	tags, err := dbGetTags(ctx, slug)
 	if err != nil {
 		http.Error(w, "Failed to get tags", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(tags)
+	// The plain array stays the default: integrators read it as is.
+	if r.URL.Query().Get("full") != "1" {
+		json.NewEncoder(w).Encode(tags)
+		return
+	}
+	display, err := dbGetTagDisplay(ctx, slug)
+	if err != nil {
+		http.Error(w, "Failed to get tags", http.StatusInternalServerError)
+		return
+	}
+	last := map[string]int{}
+	if display.HighlightUnread {
+		if last, err = dbTagLastIDs(ctx, slug, tags); err != nil {
+			log.Printf("tag last ids of %s: %v\n", slug, err)
+			last = map[string]int{}
+		}
+	}
+	list := make([]TagWithLast, len(tags))
+	for i, t := range tags {
+		list[i] = TagWithLast{Tag: t, LastID: last[t.ID]}
+	}
+	json.NewEncoder(w).Encode(map[string]any{"tags": list, "display": display})
 }
 
 func setTags(w http.ResponseWriter, r *http.Request) {
@@ -238,6 +354,8 @@ func setTags(w http.ResponseWriter, r *http.Request) {
 
 	req := struct {
 		Tags []Tag `json:"tags"`
+		// Optional: an older client that sends only the list leaves it alone.
+		Display *TagDisplay `json:"display"`
 	}{}
 	defer r.Body.Close()
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -261,6 +379,13 @@ func setTags(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to set tags", http.StatusInternalServerError)
 		return
 	}
+	if req.Display != nil {
+		if err := dbSetTagDisplay(ctx, slug, *req.Display); err != nil {
+			http.Error(w, "Failed to set tags", http.StatusInternalServerError)
+			return
+		}
+	}
+	display, _ := dbGetTagDisplay(ctx, slug)
 
 	// Open feeds reload the list (new names and colours, a removed filter),
 	// and cached /messages bodies may carry a retired tag.
@@ -268,5 +393,5 @@ func setTags(w http.ResponseWriter, r *http.Request) {
 	touchLastModified(ctx, slug)
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"success": true, "tags": tags})
+	json.NewEncoder(w).Encode(map[string]any{"success": true, "tags": tags, "display": display})
 }
