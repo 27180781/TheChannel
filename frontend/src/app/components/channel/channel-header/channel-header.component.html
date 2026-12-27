@@ -21,7 +21,7 @@
          Both pill sizes are always rendered; the one not in use is laid out
          invisibly so pickCreditVariant can measure it (see there). -->
     <div class="ch__title" #titleRow>
-      <h1 class="ch__name" #nameEl>{{ channelName || 'טוען את הערוץ…' }}</h1>
+      <h1 class="ch__name" #nameEl>{{ channelName || (filterBlock.blocked() ? 'הערוץ חסום בסינון' : 'טוען את הערוץ…') }}</h1>
       <!-- The owner paid to leave the credit out (no_credit add-on). -->
       @if (!creditHidden) {
       <app-platform-attribution variant="full" #creditFull

@@ -4,6 +4,7 @@ import { NbCardModule, NbLayoutModule } from "@nebular/theme";
 import { NotificationsService } from './services/notifications.service';
 import { CelebrationComponent } from './components/shared/celebration.component';
 import { OfflineBannerComponent } from './components/shared/offline-banner.component';
+import { FilterBlockedBannerComponent } from './components/shared/filter-blocked-banner.component';
 
 @Component({
   selector: 'app-root',
@@ -13,6 +14,7 @@ import { OfflineBannerComponent } from './components/shared/offline-banner.compo
     NbCardModule,
     CelebrationComponent,
     OfflineBannerComponent,
+    FilterBlockedBannerComponent,
 ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss'

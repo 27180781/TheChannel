@@ -82,6 +82,15 @@ export class ChatComponent implements OnInit, OnDestroy {
   isVisible: boolean = false;   // hidden until initial scroll is resolved
   initialLoadFailed = false;    // true when the first history load errored
   private lastLoadOk = true;    // set by loadMessages; false after a failed load
+  /**
+   * No posts on screen because loading them failed. Wider than
+   * initialLoadFailed: the infinite list can start the first load before
+   * ngOnInit's own call, which then returns at once and never sees the
+   * failure, and the feed claimed the channel was new and empty.
+   */
+  get feedFailed(): boolean {
+    return this.initialLoadFailed || (!this.lastLoadOk && !this.isLoading && !this.messages.length);
+  }
   offset: number = 0;
   limit: number = FEED_PAGE_SIZE;
   hasOldMessages: boolean = true;
