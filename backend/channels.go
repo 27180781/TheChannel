@@ -188,6 +188,9 @@ func channelIfRequireAuthFiles(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ch := channelFromCtx(r)
 		if ch != nil && ch.Features.RequireAuthFiles {
+			// Not for search: the file is for signed-in readers only, and a
+			// crawler must be told so rather than blocked in robots.txt.
+			w.Header().Set("X-Robots-Tag", "noindex")
 			checkLogin(next).ServeHTTP(w, r)
 		} else {
 			next.ServeHTTP(w, r)
