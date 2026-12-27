@@ -40,48 +40,17 @@ var robotsDisallow = []string{
 // API answers carry X-Robots-Tag: noindex (main.go), so they are used to
 // render the page but never listed themselves; uploaded files are not, so a
 // post's picture can show in image search.
+//
+// Channels whose files need a login (RequireAuthFiles) get no Disallow of
+// their own: a crawler has to reach the 401 and its noindex
+// (channelIfRequireAuthFiles) to drop a file it found a link to. With the
+// files blocked here it keeps the bare URL instead, as "Indexed, though
+// blocked by robots.txt".
 var robotsAllow = []string{
 	"/api/channel/*/info",
 	"/api/channel/*/messages",
 	"/api/channel/*/emojis/list",
 	"/api/channel/*/files/",
-}
-
-// loginOnlyFileChannels lists the public channels whose managers switched on
-// "require login for files" (RequireAuthFiles). Their pages stay open to
-// anyone, but every /api/channel/<slug>/files/ answer is a 401 to a crawler,
-// so robotsAllow would send Google straight into a wall of "blocked due to
-// unauthorized request (401)" reports. A Disallow naming the channel is
-// longer than the wildcard Allow, so it wins and the files are not fetched.
-// Private channels are left out on purpose: they are already behind a login
-// as a whole, and naming them here would tell anyone that they exist.
-// Cached like the sitemap, since crawlers fetch robots.txt often.
-func loginOnlyFileChannels(ctx context.Context) ([]string, error) {
-	robotsCache.Lock()
-	defer robotsCache.Unlock()
-	if robotsCache.slugs != nil && time.Since(robotsCache.built) < sitemapCacheTTL {
-		return robotsCache.slugs, nil
-	}
-	channels, err := dbListChannels(ctx)
-	if err != nil {
-		return nil, err
-	}
-	slugs := []string{}
-	for _, ch := range channels {
-		if ch == nil || ch.Features.Disabled || ch.isPrivate() || !ch.Features.RequireAuthFiles || !isPlausibleSlug(ch.Slug) {
-			continue
-		}
-		slugs = append(slugs, ch.Slug)
-	}
-	robotsCache.slugs = slugs
-	robotsCache.built = time.Now()
-	return slugs, nil
-}
-
-var robotsCache struct {
-	sync.Mutex
-	built time.Time
-	slugs []string
 }
 
 // noindexAPI marks every API answer except uploaded files as not for the
@@ -116,15 +85,6 @@ func getRobotsTxt(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, p := range robotsDisallow {
 		b.WriteString("Disallow: " + p + "\n")
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-	defer cancel()
-	if slugs, err := loginOnlyFileChannels(ctx); err != nil {
-		log.Printf("robots.txt: listing channels with login-only files: %v", err)
-	} else {
-		for _, slug := range slugs {
-			b.WriteString("Disallow: /api/channel/" + slug + "/files/\n")
-		}
 	}
 	b.WriteString("\nSitemap: " + origin + "/sitemap.xml\n")
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -368,9 +328,6 @@ func resetSitemapCache() {
 	sitemapCache.Lock()
 	sitemapCache.channels = nil
 	sitemapCache.Unlock()
-	robotsCache.Lock()
-	robotsCache.slugs = nil
-	robotsCache.Unlock()
 	// The public directory is built from the same channel records and goes
 	// stale on the same events (a channel created, deleted, made private,
 	// disabled, or its managers' listing toggled).
