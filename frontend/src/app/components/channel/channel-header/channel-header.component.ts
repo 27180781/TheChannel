@@ -26,6 +26,7 @@ import { NotificationsService } from '../../../services/notifications.service';
 import { SlugService } from '../../../services/slug.service';
 import { MyChannelsService } from '../../../services/my-channels.service';
 import { ShareService } from '../../../services/share.service';
+import { FilterBlockService } from '../../../services/filter-block.service';
 import { FaviconService } from '../../../services/favicon.service';
 import { SupportBoxComponent } from '../../support/support-box.component';
 import { User } from '../../../models/user.model';
@@ -207,6 +208,7 @@ export class ChannelHeaderComponent implements OnInit, AfterViewInit, AfterViewC
     private hostRef: ElementRef<HTMLElement>,
     private zone: NgZone,
     private favicon: FaviconService,
+    readonly filterBlock: FilterBlockService,
   ) {
     this.shareMenu = [
       { title: 'העתקת הקישור', ariaRole: 'menuitem', icon: 'copy-outline', data: { action: 'copy' } as MenuData },

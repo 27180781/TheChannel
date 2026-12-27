@@ -6,7 +6,7 @@
 }
 
 <!-- Next steps toward an active channel, for its managers (channel-momentum). -->
-@if (canManage && !isOffline && !initialLoadFailed) {
+@if (canManage && !isOffline && !feedFailed) {
   <app-channel-momentum [slug]="currentSlug" mode="feed" [isOwner]="isOwner"></app-channel-momentum>
 }
 
@@ -71,7 +71,7 @@
   </div>
 }
 
-@if (initialLoadFailed) {
+@if (feedFailed) {
   <div class="feed-banner feed-banner--danger" role="alert">
     <nb-icon icon="alert-triangle-outline"></nb-icon>
     <span>לא הצלחנו לטעון את ההודעות. בדקו את החיבור ונסו שוב.</span>
@@ -85,7 +85,7 @@
 <!-- Shown while the first page loads and the feed positions itself (it stays
      visibility:hidden until then, so a reader never sees a jump). Fixed over
      the column so it never changes the page height the scroll logic measures. -->
-@if (!isVisible && !initialLoadFailed) {
+@if (!isVisible && !feedFailed) {
   <div class="feed-skeleton" aria-live="polite" aria-busy="true">
     <div class="feed-skeleton__inner">
       <span class="visually-hidden">טוען את ההודעות…</span>
@@ -181,7 +181,7 @@
 
     @if (messages.length === 0) {
     <nb-list-item class="feed__item feed__item--center">
-      @if (!isLoading) {
+      @if (!isLoading && !feedFailed) {
       <div class="feed-empty">
         @if (activeTag) {
           <span class="feed-empty__tag" [style.--tag]="activeTagInfo?.color" aria-hidden="true">
